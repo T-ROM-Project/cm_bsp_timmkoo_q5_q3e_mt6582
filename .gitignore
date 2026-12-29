@@ -1,0 +1,9 @@
+# Proprietary MediaTek files and third-party APKs never go into git.
+# extract-files.sh and tools/fetch-apps.sh recreate them.
+/keys
+bootimg.sh
+ext4.py
+extract-files.sh
+imgextractor.py
+makedtb.sh
+/src_files

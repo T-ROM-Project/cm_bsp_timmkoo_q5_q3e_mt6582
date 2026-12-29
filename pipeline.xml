@@ -1,0 +1,118 @@
+// Pipeline for jenkins
+// For automated builds so i can do it more efficiently
+pipeline {
+    agent {
+        docker {
+            image 'ubuntu:14.04'
+            // Mount external drive as /workspace (no spaces inside container!)
+            args '-v "/run/media/palutenfan123/T-ROM Development:/workspace" -u root'
+        }
+    }
+
+    parameters {
+        choice(
+            name: 'BUILD_VARIANT',
+            choices: ['userdebug', 'user', 'eng'],
+            description: 'Android Build-Variante (-opt=TARGET_BUILD_VARIANT)'
+        )
+        choice(
+            name: 'BUILD_MODE',
+            choices: ['', 'clean'],
+            description: 'Leer = normal bauen, "clean" = nur clean (keine Artefakte)'
+        )
+    }
+
+    environment {
+        BSP_DIR                  = '/workspace/BSP/mt6582-mm/alps'
+        CM_PROJECT               = 'cm_q5'
+        JAVA_HOME                = '/usr/lib/jvm/java-7-openjdk-amd64'
+        LC_ALL                   = 'C'
+        ambientsdk               = '/workspace/BSP/mt6582-mm/alps/out/target/common/obj/JAVA_LIBRARIES/ambientsdk_intermediates'
+        ambientsrc               = '/workspace/BSP/res/ambientsdk-1.6.0-147069776-39fe2d07.aar'
+        patchessrc               = '/workspace/BSP/mt6582-mm/alps/device/timmkoo/q5/patches/apply.sh'
+        
+        // Jack & CCACHE direkt im BSP_DIR
+        JACK_SERVER_VM_ARGUMENTS = '-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx6g'
+        USE_CCACHE               = '1'
+        CCACHE_DIR               = '/workspace/BSP/mt6582-mm/alps/.ccache'
+    }
+
+    stages {
+        stage('1. Setting up VM...') {
+            steps {
+                sh '''
+                    set -e
+                    export DEBIAN_FRONTEND=noninteractive
+
+                    # Ubuntu 14.04 is EOL -> point apt at old-releases mirrors
+                    sed -i 's|http://ubuntu.com|http://ubuntu.com|g' /etc/apt/sources.list
+                    sed -i 's|http://ubuntu.com|http://ubuntu.com|g' /etc/apt/sources.list
+
+                    dpkg --add-architecture i386
+                    apt-get update
+                    apt-get install -y --no-install-recommends \
+                        git-core gnupg flex bison gperf build-essential zip unzip curl \
+                        zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 \
+                        lib32ncurses5-dev x11proto-core-dev libx11-dev lib32z-dev \
+                        ccache libgl1-mesa-dev libxml2-utils xsltproc \
+                        python openjdk-7-jdk bc lzop pngcrush \
+                        schedtool rsync imagemagick ca-certificates
+
+                    # ccache Größe festlegen (nutzt automatisch CCACHE_DIR im BSP_DIR)
+                    ccache -M 50G
+
+                    export PATH=${JAVA_HOME}/bin:$PATH
+
+                    echo "=== Environment Check ==="
+                    java -version
+                    gcc --version | head -n 1
+                    make --version | head -n 1
+                    python --version
+                '''
+            }
+        }
+
+        stage('2. Patching Source...') {
+            steps {
+                sh '''
+                    set -e
+                    cd "${BSP_DIR}"
+                    if [ -d "${ambientsdk}" ]; then
+                        echo "Folder exists"
+                    else
+                        mkdir -p "${ambientsdk}"
+                        echo "Copying sdk..."
+                        cp -f "${ambientsrc}" "${ambientsdk}/"
+                    fi
+                    bash "${patchessrc}"
+                '''
+            }
+        }
+
+        stage('3. Building...') {
+            steps {
+                sh '''
+                    set -e
+                    cd "${BSP_DIR}"
+                    source build/envsetup.sh
+                    lunch ${CM_PROJECT}-${BUILD_VARIANT}
+                    
+                    if [ "${BUILD_MODE}" = "clean" ]; then
+                        make clean
+                    else
+                        make -j$(nproc) bootimage systemimage
+                    fi
+                '''
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "Build erfolgreich! Alle Images liegen unter ${BSP_DIR}/out/target/product/ bereit."
+        }
+        failure {
+            echo "Build fehlgeschlagen! Prüfe die Logs unter ${BSP_DIR}/out/target/product/"
+        }
+    }
+}

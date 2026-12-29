@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bidhata: Settings in the same dark look as the home screen.
+     Every colour points at a colour resource, never a raw #value: Settings code resolves some of
+     these attributes and calls getColor(resourceId) on them (Battery, Help), which crashes with a
+     raw value because there is no resource id. -->
+<resources>
+    <style name="Theme.SettingsBase" parent="@android:style/Theme.Material">
+        <item name="android:colorPrimary">@color/bidhata_primary</item>
+        <item name="android:colorPrimaryDark">@color/theme_primary_dark</item>
+        <item name="android:colorAccent">@color/switch_accent_color</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:colorBackground">@color/bidhata_bg</item>
+        <item name="android:navigationBarColor">@color/bidhata_bg</item>
+        <item name="android:textColorSecondary">@color/bidhata_text_secondary</item>
+    </style>
+</resources>
