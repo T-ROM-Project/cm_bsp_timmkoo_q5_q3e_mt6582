@@ -7,3 +7,4 @@ extract-files.sh
 imgextractor.py
 makedtb.sh
 /src_files
+/bootable
